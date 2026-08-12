@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,10 +10,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { logout } from '../api/client';
+import { fetchMesEleves, getStoredUser, logout } from '../api/client';
 import { colors, radius, spacing } from '../theme/colors';
-import { MOCK_PARENT_FULL } from '../data/mock';
-import type { Eleve, Parent } from '../types';
+import type { AuthUser, Eleve } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Dashboard'>;
@@ -23,20 +22,42 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Dashboard'>;
  * Appuyer sur un enfant ouvre sa fiche élève.
  */
 export default function DashboardScreen({ navigation }: Props) {
-  const [parent] = useState<Parent | null>(MOCK_PARENT_FULL);
-  const [chargement, setChargement] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [eleves, setEleves] = useState<Eleve[]>([]);
+  const [chargement, setChargement] = useState(true);
+  const [deconnexionEnCours, setDeconnexionEnCours] = useState(false);
+
+  useEffect(() => {
+    let actif = true;
+    (async () => {
+      try {
+        const utilisateur = await getStoredUser();
+        const liste = await fetchMesEleves();
+        if (!actif) return;
+        setUser(utilisateur);
+        setEleves(liste);
+      } catch {
+        // Si la récupération échoue, on garde l'utilisateur stocké localement.
+      } finally {
+        if (actif) setChargement(false);
+      }
+    })();
+    return () => {
+      actif = false;
+    };
+  }, []);
 
   const deconnexion = useCallback(async () => {
-    setChargement(true);
+    setDeconnexionEnCours(true);
     try {
       await logout();
       navigation.replace('Login');
     } finally {
-      setChargement(false);
+      setDeconnexionEnCours(false);
     }
   }, [navigation]);
 
-  if (!parent) {
+  if (chargement) {
     return (
       <SafeAreaView style={styles.centrage}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -76,17 +97,17 @@ export default function DashboardScreen({ navigation }: Props) {
       <ScrollView contentContainerStyle={styles.contenu}>
         <View style={styles.bandeau}>
           <Text style={styles.bandeauTitre}>
-            Bonjour, {parent.prenom} {parent.nom}
+            Bonjour, {user?.name ?? 'Parent'}
           </Text>
           <Text style={styles.bandeauSous}>
-            {parent.eleves.length} enfant(s) inscrit(s) — Année 2025-2026
+            {eleves.length} enfant(s) inscrit(s) — Année 2025-2026
           </Text>
         </View>
 
         <Text style={styles.sectionTitre}>Mes enfants</Text>
 
         <FlatList
-          data={parent.eleves}
+          data={eleves}
           keyExtractor={(e) => String(e.id)}
           renderItem={rendreEleve}
           scrollEnabled={false}
@@ -104,9 +125,9 @@ export default function DashboardScreen({ navigation }: Props) {
             pressed && styles.boutonActif,
           ]}
           onPress={deconnexion}
-          disabled={chargement}
+          disabled={deconnexionEnCours}
         >
-          {chargement ? (
+          {deconnexionEnCours ? (
             <ActivityIndicator color={colors.danger} />
           ) : (
             <Text style={styles.boutonDeconnexionTexte}>Se déconnecter</Text>

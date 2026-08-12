@@ -1,6 +1,7 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing } from '../theme/colors';
-import { MOCK_NOTIFICATIONS } from '../data/mock';
+import { fetchNotifications, marquerNotificationLue } from '../api/client';
 import type { Notification } from '../types';
 
 const LIBELLE_TYPE: Record<Notification['type'], string> = {
@@ -8,6 +9,7 @@ const LIBELLE_TYPE: Record<Notification['type'], string> = {
   notes: 'Notes',
   absence: 'Absence',
   conseil: 'Conseil de classe',
+  bulletin: 'Bulletin',
   general: 'Information',
 };
 
@@ -24,42 +26,92 @@ function infosType(type: Notification['type']): { fond: string; couleur: string 
   }
 }
 
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  const jj = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${jj}/${mm}/${d.getFullYear()} à ${hh}:${min}`;
-}
-
 /**
  * Écran des notifications : alertes automatiques du complexe
  * (paiement en retard, notes publiées, absences, conseil de classe).
+ * Appuyer sur une notification non lue la marque comme lue.
  */
 export default function NotificationsScreen() {
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [chargement, setChargement] = useState(true);
+  const [erreur, setErreur] = useState('');
+
+  useEffect(() => {
+    let actif = true;
+    (async () => {
+      try {
+        const liste = await fetchNotifications();
+        if (actif) setNotifications(liste);
+      } catch (e) {
+        if (actif)
+          setErreur(
+            e instanceof Error
+              ? e.message
+              : 'Impossible de charger les notifications.',
+          );
+      } finally {
+        if (actif) setChargement(false);
+      }
+    })();
+    return () => {
+      actif = false;
+    };
+  }, []);
+
+  const marquerLue = useCallback(async (notification: Notification) => {
+    if (notification.lu) return;
+    setNotifications((actuelles) =>
+      actuelles.map((n) =>
+        n.id === notification.id ? { ...n, lu: true } : n,
+      ),
+    );
+    try {
+      await marquerNotificationLue(notification.id);
+    } catch {
+      // Mise à jour optimiste : la lecture reste marquée localement.
+    }
+  }, []);
+
   const rendreNotification = ({ item }: { item: Notification }) => {
     const st = infosType(item.type);
     return (
-      <View style={[styles.carte, !item.lu && styles.carteNonLue]}>
-        <View style={styles.carteEntete}>
-          <View>
-            <Text style={styles.texteType}>{LIBELLE_TYPE[item.type]}</Text>
-            {!item.lu ? <View style={styles.pastilleNonLue} /> : null}
+      <Pressable onPress={() => marquerLue(item)}>
+        <View style={[styles.carte, !item.lu && styles.carteNonLue]}>
+          <View style={styles.carteEntete}>
+            <View>
+              <Text style={styles.texteType}>{LIBELLE_TYPE[item.type]}</Text>
+              {!item.lu ? <View style={styles.pastilleNonLue} /> : null}
+            </View>
+            <Text style={styles.date}>{item.date}</Text>
           </View>
-          <Text style={styles.date}>{formatDate(item.date)}</Text>
+          <Text style={styles.titre}>{item.titre}</Text>
+          <Text style={styles.message}>{item.message}</Text>
         </View>
-        <Text style={styles.titre}>{item.titre}</Text>
-        <Text style={styles.message}>{item.message}</Text>
-      </View>
+      </Pressable>
     );
   };
+
+  if (chargement) {
+    return (
+      <View style={styles.centrage}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (erreur) {
+    return (
+      <View style={styles.centrage}>
+        <Text style={styles.texteErreur}>{erreur}</Text>
+      </View>
+    );
+  }
 
   return (
     <FlatList
       style={styles.ecran}
       contentContainerStyle={styles.contenu}
-      data={MOCK_NOTIFICATIONS}
+      data={notifications}
       keyExtractor={(n) => String(n.id)}
       renderItem={rendreNotification}
       ItemSeparatorComponent={() => <View style={styles.separateur} />}
@@ -128,5 +180,17 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     marginTop: spacing.xl,
+  },
+  centrage: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  texteErreur: {
+    color: colors.danger,
+    fontSize: 14,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
   },
 });

@@ -1,8 +1,9 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, radius, spacing } from '../theme/colors';
-import { MOCK_BULLETINS } from '../data/mock';
-import type { TrimestreDetail } from '../types';
+import { fetchBulletinsEleve } from '../api/client';
+import type { Bulletin } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Bulletins'>;
@@ -17,8 +18,33 @@ function formatNote(n: number): string {
  */
 export default function BulletinsScreen({ route }: Props) {
   const { eleve } = route.params;
+  const [bulletins, setBulletins] = useState<Bulletin[]>([]);
+  const [chargement, setChargement] = useState(true);
+  const [erreur, setErreur] = useState('');
 
-  const rendreTrimestre = ({ item }: { item: TrimestreDetail }) => {
+  useEffect(() => {
+    let actif = true;
+    (async () => {
+      try {
+        const liste = await fetchBulletinsEleve(eleve.id);
+        if (actif) setBulletins(liste);
+      } catch (e) {
+        if (actif)
+          setErreur(
+            e instanceof Error
+              ? e.message
+              : 'Impossible de charger les bulletins.',
+          );
+      } finally {
+        if (actif) setChargement(false);
+      }
+    })();
+    return () => {
+      actif = false;
+    };
+  }, [eleve.id]);
+
+  const rendreTrimestre = ({ item }: { item: Bulletin }) => {
     const disponible = item.moyenneGenerale > 0;
     return (
       <View style={styles.carte}>
@@ -76,11 +102,27 @@ export default function BulletinsScreen({ route }: Props) {
     );
   };
 
+  if (chargement) {
+    return (
+      <View style={styles.centrage}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (erreur) {
+    return (
+      <View style={styles.centrage}>
+        <Text style={styles.texteErreur}>{erreur}</Text>
+      </View>
+    );
+  }
+
   return (
     <FlatList
       style={styles.ecran}
       contentContainerStyle={styles.contenu}
-      data={MOCK_BULLETINS.trimestres}
+      data={bulletins}
       keyExtractor={(t) => String(t.id)}
       renderItem={rendreTrimestre}
       ListHeaderComponent={
@@ -92,6 +134,11 @@ export default function BulletinsScreen({ route }: Props) {
             Année scolaire 2025-2026
           </Text>
         </View>
+      }
+      ListEmptyComponent={
+        <Text style={styles.texteVide}>
+          Aucun bulletin disponible pour le moment.
+        </Text>
       }
     />
   );
@@ -150,5 +197,22 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     color: colors.textMuted,
     fontSize: 13,
+  },
+  centrage: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  texteErreur: {
+    color: colors.danger,
+    fontSize: 14,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  texteVide: {
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.xl,
   },
 });

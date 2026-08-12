@@ -1,7 +1,7 @@
 /**
  * Configuration globale de l'application PARENTS.
  */
-export const API_BASE_URL = 'http://10.0.2.2:8000/api';
+export const API_BASE_URL = 'https://api.agascom.com/api/v1';
 
 /**
  * Clé utilisée pour stocker le jeton d'authentification dans AsyncStorage.

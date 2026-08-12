@@ -1,7 +1,9 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, radius, spacing } from '../theme/colors';
-import { MOCK_BULLETINS } from '../data/mock';
+import { fetchBulletinsEleve } from '../api/client';
+import type { Bulletin } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FicheEleve'>;
@@ -12,9 +14,51 @@ type Props = NativeStackScreenProps<RootStackParamList, 'FicheEleve'>;
  */
 export default function FicheEleveScreen({ route, navigation }: Props) {
   const { eleve } = route.params;
-  const bulletinCourant = MOCK_BULLETINS.trimestres.find(
-    (t) => t.moyenneGenerale > 0,
-  );
+  const [bulletins, setBulletins] = useState<Bulletin[]>([]);
+  const [chargementBulletins, setChargementBulletins] = useState(true);
+
+  useEffect(() => {
+    let actif = true;
+    (async () => {
+      try {
+        const liste = await fetchBulletinsEleve(eleve.id);
+        if (actif) setBulletins(liste);
+      } catch {
+        // La fiche reste consultable sans la moyenne générale.
+      } finally {
+        if (actif) setChargementBulletins(false);
+      }
+    })();
+    return () => {
+      actif = false;
+    };
+  }, [eleve.id]);
+
+  const bulletinCourant = bulletins.find((t) => t.moyenneGenerale > 0);
+
+  const blocMoyenne = (() => {
+    if (chargementBulletins) {
+      return (
+        <View style={styles.section}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      );
+    }
+    if (!bulletinCourant) return null;
+    return (
+      <View style={styles.section}>
+        <Text style={styles.sectionTitre}>Moyenne générale</Text>
+        <View style={styles.moyenneBoite}>
+          <Text style={styles.moyenneValeur}>
+            {bulletinCourant.moyenneGenerale.toFixed(2).replace('.', ',')}
+          </Text>
+          <Text style={styles.moyenneInfo}>/ 20</Text>
+          <Text style={styles.moyenneRang}> Rang {bulletinCourant.rang} de classe</Text>
+          <Text style={styles.moyenneMention}>{bulletinCourant.mention}</Text>
+        </View>
+      </View>
+    );
+  })();
 
   return (
     <ScrollView style={styles.ecran} contentContainerStyle={styles.contenu}>
@@ -33,28 +77,22 @@ export default function FicheEleveScreen({ route, navigation }: Props) {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitre}>Informations</Text>
-        <Ligne libelle="Classe" valeur={eleve.classe} />
-        <Ligne libelle="Niveau" valeur={eleve.niveau} />
-        <Ligne libelle="Cycle" valeur={eleve.cycle} />
+        {eleve.classe ? <Ligne libelle="Classe" valeur={eleve.classe} /> : null}
+        {eleve.niveau ? <Ligne libelle="Niveau" valeur={eleve.niveau} /> : null}
+        {eleve.cycle ? <Ligne libelle="Cycle" valeur={eleve.cycle} /> : null}
         <Ligne libelle="Sexe" valeur={eleve.sexe === 'M' ? 'Masculin' : 'Féminin'} />
-        <Ligne libelle="Date de naissance" valeur={eleve.dateNaissance} />
-        <Ligne libelle="Commune de naissance" valeur={eleve.communeNaissance} />
-        <Ligne libelle="Nationalité" valeur={eleve.nationalite} />
+        {eleve.dateNaissance ? (
+          <Ligne libelle="Date de naissance" valeur={eleve.dateNaissance} />
+        ) : null}
+        {eleve.communeNaissance ? (
+          <Ligne libelle="Commune de naissance" valeur={eleve.communeNaissance} />
+        ) : null}
+        {eleve.nationalite ? (
+          <Ligne libelle="Nationalité" valeur={eleve.nationalite} />
+        ) : null}
       </View>
 
-      {bulletinCourant ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitre}>Moyenne générale</Text>
-          <View style={styles.moyenneBoite}>
-            <Text style={styles.moyenneValeur}>
-              {bulletinCourant.moyenneGenerale.toFixed(2).replace('.', ',')}
-            </Text>
-            <Text style={styles.moyenneInfo}>/ 20</Text>
-            <Text style={styles.moyenneRang}> Rang {bulletinCourant.rang} de classe</Text>
-            <Text style={styles.moyenneMention}>{bulletinCourant.mention}</Text>
-          </View>
-        </View>
-      ) : null}
+      {blocMoyenne}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitre}>Modules disponibles</Text>

@@ -1,22 +1,34 @@
 /**
  * Types métier de l'application PARENTS.
- * Modélisation alignée sur les spécifications fonctionnelles.
+ * Modélisation alignée sur les spécifications fonctionnelles et l'API Laravel.
  */
+
+/** Classe d'un élève (référentiel backend). */
+export interface Classe {
+  id: number;
+  libelle: string;
+}
 
 /** Élève lié au parent. */
 export interface Eleve {
   id: number;
   prenom: string;
   nom: string;
+  nomComplet?: string;
   sexe: 'M' | 'F';
   dateNaissance: string;
   communeNaissance: string;
   nationalite: string;
   matricule: string;
   classe: string;
+  classeActuelle?: Classe | null;
   niveau: string;
   cycle: string;
+  statut?: string;
+  adresse?: string;
   photo?: string;
+  documents?: unknown[];
+  createdAt?: string;
 }
 
 /** Parent / tuteur connecté. */
@@ -30,20 +42,37 @@ export interface Parent {
   eleves: Eleve[];
 }
 
+/** Utilisateur connecté renvoyé par l'API (UserResource + contexte du rôle). */
+export interface AuthUser {
+  id: number;
+  name: string;
+  email: string;
+  schoolId?: number;
+  ecole?: unknown;
+  roles: string[];
+  parent?: Eleve[];
+}
+
+/** Type possible d'une évaluation. */
+export type TypeNote = 'interrogation' | 'devoir' | 'composition' | 'examen' | string;
+
 /** Note d'un élève dans une matière. */
 export interface Note {
   id: number;
-  type: 'interrogation' | 'devoir' | 'composition' | 'examen';
+  type: TypeNote;
   matiere: string;
   note: number;
   sur: number;
   coefficient: number;
-  moyenne: number;
+  moyenne?: number;
   appreciation: string;
   date: string;
 }
 
-/** Bulletins d'un trimestre/semestre. */
+/** Statut d'un bulletin. */
+export type StatutBulletin = 'en_cours' | 'cloture' | string;
+
+/** Bulletin d'un trimestre/semestre. */
 export interface Bulletin {
   id: number;
   trimestre: number;
@@ -52,7 +81,8 @@ export interface Bulletin {
   rang: number;
   mention: string;
   appreciation: string;
-  notes: Note[];
+  statut: StatutBulletin;
+  notes?: Note[];
 }
 
 /** Trimestre d'une année académique. */
@@ -94,14 +124,43 @@ export interface Paiement {
   resteALaTete: number;
 }
 
+/** Paiement (encaissement) enregistré pour un élève. */
+export interface Encaissement {
+  id: number;
+  libelleFrais: string | null;
+  montant: number;
+  mode: string | null;
+  reference: string | null;
+  statut: string;
+  dateEncaissement: string;
+}
+
+/** Situation financière d'un élève (récapitulatif + encaissements). */
+export interface SituationFinanciere {
+  totalFrais: number;
+  totalPaye: number;
+  reste: number;
+  encaissements: Encaissement[];
+}
+
+/** Type d'une notification. */
+export type TypeNotification =
+  | 'paiement'
+  | 'notes'
+  | 'absence'
+  | 'conseil'
+  | 'bulletin'
+  | 'general';
+
 /** Notification / alerte adressée au parent. */
 export interface Notification {
   id: number;
   titre: string;
   message: string;
-  type: 'paiement' | 'notes' | 'absence' | 'conseil' | 'general';
+  type: TypeNotification;
   date: string;
   lu: boolean;
+  canal?: string | null;
 }
 
 /** Enveloppe de réponse de l'API REST (Laravel). */
@@ -111,8 +170,9 @@ export interface ApiResponse<T> {
   data: T;
 }
 
-/** Réponse d'authentification. */
+/** Réponse d'authentification (token + utilisateur connecté). */
 export interface LoginResponse {
   token: string;
-  user: Parent;
+  token_type?: string;
+  user: AuthUser;
 }

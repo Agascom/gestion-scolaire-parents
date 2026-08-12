@@ -1,7 +1,8 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, radius, spacing } from '../theme/colors';
-import { MOCK_NOTES } from '../data/mock';
+import { fetchNotesEleve } from '../api/client';
 import type { Note } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
@@ -31,19 +32,42 @@ function formatNote(n: number): string {
  */
 export default function NotesScreen({ route }: Props) {
   const { eleve } = route.params;
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [chargement, setChargement] = useState(true);
+  const [erreur, setErreur] = useState('');
 
-  const moyenneParMatiere = (() => {
+  useEffect(() => {
+    let actif = true;
+    (async () => {
+      try {
+        const liste = await fetchNotesEleve(eleve.id);
+        if (actif) setNotes(liste);
+      } catch (e) {
+        if (actif)
+          setErreur(
+            e instanceof Error ? e.message : 'Impossible de charger les notes.',
+          );
+      } finally {
+        if (actif) setChargement(false);
+      }
+    })();
+    return () => {
+      actif = false;
+    };
+  }, [eleve.id]);
+
+  const moyenneParMatiere = useMemo(() => {
     const moyennes: Record<string, { somme: number; coef: number }> = {};
-    for (const e of MOCK_NOTES.evaluations) {
+    for (const e of notes) {
       const entree = (moyennes[e.matiere] ??= { somme: 0, coef: 0 });
-      entree.somme += e.moyenne * e.coefficient;
+      entree.somme += e.note * e.coefficient;
       entree.coef += e.coefficient;
     }
     return Object.entries(moyennes).map(([matiere, m]) => ({
       matiere,
-      moyenne: m.somme / m.coef,
+      moyenne: m.coef > 0 ? m.somme / m.coef : 0,
     }));
-  })();
+  }, [notes]);
 
   const rendreEntete = () => (
     <View>
@@ -52,7 +76,7 @@ export default function NotesScreen({ route }: Props) {
           {eleve.prenom} {eleve.nom} — {eleve.classe}
         </Text>
         <Text style={styles.bandeauSous}>
-          Trimestre 2 — Année 2025-2026
+          Évaluations et compositions publiées
         </Text>
       </View>
 
@@ -82,7 +106,9 @@ export default function NotesScreen({ route }: Props) {
       <View style={styles.carteLigne}>
         <Text style={styles.matiere}>{item.matiere}</Text>
         <View style={[styles.badgeType, badgeStyle(item.type)]}>
-          <Text style={styles.badgeTypeTexte}>{LIBELLE_TYPE[item.type]}</Text>
+          <Text style={styles.badgeTypeTexte}>
+            {LIBELLE_TYPE[item.type] ?? item.type}
+          </Text>
         </View>
       </View>
       <View style={styles.carteLigne}>
@@ -97,14 +123,35 @@ export default function NotesScreen({ route }: Props) {
     </View>
   );
 
+  if (chargement) {
+    return (
+      <View style={styles.centrage}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (erreur) {
+    return (
+      <View style={styles.centrage}>
+        <Text style={styles.texteErreur}>{erreur}</Text>
+      </View>
+    );
+  }
+
   return (
     <FlatList
       style={styles.ecran}
       contentContainerStyle={styles.contenu}
-      data={MOCK_NOTES.evaluations}
+      data={notes}
       keyExtractor={(n) => String(n.id)}
       renderItem={rendreEvaluation}
       ListHeaderComponent={rendreEntete}
+      ListEmptyComponent={
+        <Text style={styles.texteVide}>
+          Aucune note publiée pour le moment.
+        </Text>
+      }
     />
   );
 }
@@ -188,4 +235,21 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   date: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  centrage: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  texteErreur: {
+    color: colors.danger,
+    fontSize: 14,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  texteVide: {
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.xl,
+  },
 });
